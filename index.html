@@ -1,0 +1,60 @@
+import { useQuery } from '@tanstack/react-query'
+import { supabase } from '../../lib/supabase'
+import { formatCurrency, formatDate, getStatusLabel, getStatusColor } from '../../lib/utils'
+import { Link } from 'react-router-dom'
+import type { Request } from '../../types'
+
+export default function FinanceAdvances() {
+  const { data: requests = [], isLoading } = useQuery({
+    queryKey: ['finance-advances'],
+    queryFn: async () => {
+      const { data } = await supabase.from('requests')
+        .select('*, requester:profiles!requester_id(full_name, email, department:departments(name))')
+        .eq('request_type', 'travel_advance')
+        .in('status', ['advance_pending_payment', 'in_progress', 'settlement_pending', 'settling'])
+        .order('updated_at', { ascending: false })
+      return (data ?? []) as Request[]
+    },
+  })
+
+  return (
+    <div className="p-6 max-w-5xl mx-auto">
+      <div className="mb-6">
+        <h1 className="text-xl font-semibold text-slate-800">Gestão de Adiantamentos</h1>
+        <p className="text-sm text-slate-500 mt-0.5">Viagens com adiantamento activo</p>
+      </div>
+      <div className="card overflow-hidden">
+        {isLoading ? <div className="p-8 text-center text-sm text-slate-400">A carregar...</div> : (
+          <table className="w-full">
+            <thead className="bg-slate-50 border-b border-slate-100">
+              <tr>
+                <th className="text-left px-4 py-3 text-xs font-medium text-slate-500">Colaborador / Viagem</th>
+                <th className="text-left px-4 py-3 text-xs font-medium text-slate-500">Período</th>
+                <th className="text-left px-4 py-3 text-xs font-medium text-slate-500">Adiantamento</th>
+                <th className="text-left px-4 py-3 text-xs font-medium text-slate-500">Status</th>
+                <th className="px-4 py-3" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {requests.map(r => (
+                <tr key={r.id} className="hover:bg-slate-50">
+                  <td className="px-4 py-3">
+                    <p className="text-sm font-medium text-slate-800">{(r as any).requester?.full_name}</p>
+                    <p className="text-xs text-slate-400 truncate max-w-xs">{r.title}</p>
+                  </td>
+                  <td className="px-4 py-3 text-xs text-slate-500">{formatDate(r.travel_start_date)} → {formatDate(r.travel_end_date)}</td>
+                  <td className="px-4 py-3">
+                    <p className="text-sm font-bold text-amber-600">{formatCurrency(r.advance_approved ?? r.advance_requested)}</p>
+                    {r.advance_paid && <p className="text-xs text-teal-600">Pago em {formatDate(r.advance_paid_at)}</p>}
+                  </td>
+                  <td className="px-4 py-3"><span className={`badge ${getStatusColor(r.status)}`}>{getStatusLabel(r.status)}</span></td>
+                  <td className="px-4 py-3"><Link to={`/requests/${r.id}`} className="text-xs text-navy-600 hover:underline font-medium">Ver detalhes</Link></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  )
+}
